@@ -1,0 +1,1014 @@
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>GapMap</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: a working tool. Input rail on the left (papers, settings), results on the right
+   (summary strip, tabs: gaps / concept map / concepts / backtest). Stacks to one column under 960px.
+   Look: survey map. Cool paper ground, deep ink, blue for charted (studied) links, amber dashes for gaps. */
+:root {
+  --bg: #f3f5f6;
+  --panel: #ffffff;
+  --ink: #17232b;
+  --muted: #5b6a73;
+  --line: #d9e0e4;
+  --line-strong: #b8c4cb;
+  --chart: #2b54c9;        /* studied concepts and links */
+  --chart-soft: #e5ebfb;
+  --gap: #c27a00;          /* gaps */
+  --gap-soft: #fbf0db;
+  --good: #1f7a4d;
+  --bad: #b3261e;
+  --c3: #7a4fb3;           /* third (bridge) concept in the Venn */
+  --shadow: 0 1px 2px rgba(23, 35, 43, .06), 0 4px 16px rgba(23, 35, 43, .05);
+  --f-display: "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
+  --f-body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --f-mono: "IBM Plex Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f1518; --panel: #172025; --ink: #e4ebee; --muted: #93a3ac; --line: #26333a; --line-strong: #3a4a53;
+    --chart: #7d9cff; --chart-soft: #1d2945; --gap: #f0b347; --gap-soft: #3a2c12; --good: #5cc48e; --bad: #ff8a80;
+    --c3: #b892f0; --shadow: 0 1px 2px rgba(0,0,0,.3); color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0f1518; --panel: #172025; --ink: #e4ebee; --muted: #93a3ac; --line: #26333a; --line-strong: #3a4a53;
+  --chart: #7d9cff; --chart-soft: #1d2945; --gap: #f0b347; --gap-soft: #3a2c12; --good: #5cc48e; --bad: #ff8a80;
+  --c3: #b892f0; --shadow: 0 1px 2px rgba(0,0,0,.3); color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+/* The hidden attribute must win over display: grid/flex set by classes (.gapview, .layout, .hv). */
+[hidden] { display: none !important; }
+body { background: var(--bg); color: var(--ink); font: 14px/1.5 var(--f-body); }
+button, input, select, textarea { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--chart); outline-offset: 2px; }
+.num { font-family: var(--f-mono); font-variant-numeric: tabular-nums; }
+
+.wrap { max-width: 1440px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 20px 40px; }
+header.top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 16px; margin-bottom: 18px; }
+header.top h1 { font: 700 28px/1.1 var(--f-display); letter-spacing: -.01em; margin: 0; display: flex; align-items: center; gap: 10px; }
+header.top p { margin: 0; color: var(--muted); max-width: 70ch; }
+.logo { width: 28px; height: 28px; flex: none; }
+
+.layout { display: grid; grid-template-columns: minmax(300px, 380px) minmax(0, 1fr); gap: 18px; align-items: start; }
+@media (max-width: 960px) { .layout { grid-template-columns: minmax(0, 1fr); } }
+
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow); }
+.rail { display: flex; flex-direction: column; gap: 14px; }
+.rail .panel { padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+.step { display: flex; align-items: baseline; gap: 10px; }
+.step b { font: 700 12px/1 var(--f-mono); color: var(--chart); border: 1.5px solid var(--chart); border-radius: 50%; width: 22px; height: 22px; display: inline-grid; place-items: center; flex: none; }
+.step h2 { font: 600 16px/1.2 var(--f-display); margin: 0; }
+.hint { color: var(--muted); font-size: 12.5px; margin: 0; }
+
+.seg { display: flex; border: 1px solid var(--line-strong); border-radius: 8px; overflow: hidden; }
+.seg button { flex: 1; border: 0; background: transparent; padding: 7px 8px; cursor: pointer; font-size: 13px; color: var(--muted); }
+.seg button + button { border-left: 1px solid var(--line-strong); }
+.seg button[aria-pressed="true"] { background: var(--chart-soft); color: var(--ink); font-weight: 600; }
+
+textarea { width: 100%; min-height: 260px; resize: vertical; border: 1px solid var(--line-strong); border-radius: 8px; padding: 10px; background: var(--bg); font: 12.5px/1.5 var(--f-mono); }
+.drop { border: 1.5px dashed var(--line-strong); border-radius: 8px; padding: 22px 14px; text-align: center; color: var(--muted); display: flex; flex-direction: column; gap: 8px; align-items: center; }
+.drop.over { border-color: var(--chart); background: var(--chart-soft); }
+.filebtn { display: inline-block; padding: 7px 12px; border: 1px solid var(--line-strong); border-radius: 8px; cursor: pointer; background: var(--panel); color: var(--ink); }
+.filebtn input { display: none; }
+.status { font-size: 12.5px; color: var(--muted); min-height: 1.5em; }
+.status.err { color: var(--bad); }
+.status.ok { color: var(--good); }
+
+.field { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; align-items: center; }
+.field label { font-weight: 500; font-size: 13px; }
+.field output { font: 500 12.5px var(--f-mono); color: var(--chart); }
+.field input[type="range"] { grid-column: 1 / -1; width: 100%; accent-color: var(--chart); }
+.field .hint { grid-column: 1 / -1; }
+.check { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; }
+.check input { margin-top: 3px; accent-color: var(--chart); }
+details.more summary { cursor: pointer; font-size: 13px; color: var(--muted); }
+details.more[open] summary { margin-bottom: 10px; }
+details.more .inner { display: flex; flex-direction: column; gap: 12px; }
+details.more textarea { min-height: 70px; }
+select { border: 1px solid var(--line-strong); border-radius: 6px; padding: 4px 6px; background: var(--panel); }
+
+.go { border: 0; border-radius: 8px; background: var(--ink); color: var(--panel); padding: 11px 14px; font-weight: 600; cursor: pointer; font-size: 14.5px; }
+.go:hover { opacity: .9; }
+.go:disabled { opacity: .5; cursor: progress; }
+
+/* Results */
+.results { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.summary { display: flex; flex-wrap: wrap; gap: 0; padding: 0; overflow: hidden; margin: 0; }
+.summary div { flex: 1 1 100px; padding: 12px 14px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); margin: 0 -1px -1px 0; }
+.summary dt { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.summary dd { margin: 2px 0 0; font: 600 22px/1.2 var(--f-mono); font-variant-numeric: tabular-nums; }
+.summary dd.gapc { color: var(--gap); }
+.summary dd small { font: 400 12px var(--f-body); color: var(--muted); }
+.context { font-size: 13px; color: var(--muted); padding: 10px 14px; flex: 1 1 100%; margin: 0; }
+.context .mine { text-decoration: underline; text-decoration-color: var(--chart); text-underline-offset: 3px; text-decoration-thickness: 2px; color: var(--ink); }
+
+.tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--line); overflow-x: auto; position: sticky; top: 0; z-index: 5; background: var(--panel); border-radius: 10px 10px 0 0; }
+.tabs button { border: 0; background: transparent; padding: 9px 14px; cursor: pointer; color: var(--muted); border-bottom: 2px solid transparent; margin-bottom: -1px; white-space: nowrap; font-weight: 500; }
+.tabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--ink); }
+.tabs .count { font: 500 11px var(--f-mono); background: var(--line); border-radius: 10px; padding: 1px 6px; margin-left: 4px; }
+
+.gapview { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 14px; align-items: start; }
+@media (max-width: 1180px) { .gapview { grid-template-columns: minmax(0, 1fr); } }
+.toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+.toolbar input[type="search"] { flex: 1; min-width: 140px; border: 1px solid var(--line-strong); border-radius: 6px; padding: 5px 8px; background: var(--bg); }
+.chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px; border-radius: 999px; font-size: 12px; background: var(--chart-soft); color: var(--ink); border: 0; cursor: pointer; }
+.btn { border: 1px solid var(--line-strong); background: var(--panel); border-radius: 6px; padding: 5px 10px; cursor: pointer; font-size: 12.5px; }
+.btn:hover { border-color: var(--ink); }
+
+.gaplist { list-style: none; margin: 0; padding: 0; max-height: 720px; overflow-y: auto; }
+.gaplist li { border-bottom: 1px solid var(--line); }
+.gaplist button { width: 100%; text-align: left; border: 0; background: transparent; padding: 11px 14px; cursor: pointer; display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; gap: 4px 10px; align-items: center; }
+.gaplist button:hover { background: var(--bg); }
+.gaplist button[aria-current="true"] { background: var(--gap-soft); box-shadow: inset 3px 0 0 var(--gap); }
+.rank { font: 500 12px var(--f-mono); color: var(--muted); }
+.pair { font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+.pair .x { color: var(--gap); font-weight: 400; padding: 0 4px; }
+.pair .mine { text-decoration: underline; text-decoration-color: var(--chart); text-underline-offset: 3px; text-decoration-thickness: 2px; }
+.meta { grid-column: 2 / 4; display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--muted); }
+.meta .num { color: var(--ink); }
+.scorebar { width: 54px; height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; }
+.scorebar i { display: block; height: 100%; background: var(--gap); }
+.empty { padding: 28px 18px; color: var(--muted); text-align: center; }
+.empty strong { color: var(--ink); display: block; font-size: 15px; margin-bottom: 4px; }
+
+.detail { padding: 16px; display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.detail h3 { font: 700 20px/1.25 var(--f-display); margin: 0; text-wrap: balance; overflow-wrap: anywhere; }
+.detail h3 .x { color: var(--gap); font-weight: 500; }
+.detail h4 { font: 600 13px var(--f-body); margin: 0 0 6px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.why { margin: 0; font-size: 13.5px; }
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; }
+.facts div { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+.facts dt { font-size: 11px; color: var(--muted); }
+.facts dd { margin: 0; font: 600 16px var(--f-mono); }
+.venn-wrap { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+@media (max-width: 560px) { .venn-wrap { grid-template-columns: minmax(0, 1fr); } }
+svg text { fill: var(--ink); }
+.regions { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.regions button { width: 100%; display: flex; justify-content: space-between; gap: 8px; border: 0; background: transparent; padding: 4px 6px; border-radius: 5px; cursor: pointer; font-size: 12.5px; text-align: left; }
+.regions button:hover, .regions button[aria-pressed="true"] { background: var(--bg); }
+.regions .sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+.papers { list-style: none; margin: 0; padding: 0; max-height: 220px; overflow-y: auto; border: 1px solid var(--line); border-radius: 8px; }
+.papers li { padding: 6px 10px; border-bottom: 1px solid var(--line); font-size: 12.5px; overflow-wrap: anywhere; }
+.papers li:last-child { border-bottom: 0; }
+.papers a { color: var(--chart); }
+.papers .yr { color: var(--muted); font-family: var(--f-mono); margin-right: 6px; }
+.legend { display: flex; flex-wrap: wrap; gap: 12px; font-size: 12px; color: var(--muted); }
+.legend i { display: inline-block; width: 14px; height: 0; border-top: 2px solid; margin-right: 5px; vertical-align: middle; }
+
+.mapbox { position: relative; height: 620px; }
+.mapbox svg { width: 100%; height: 100%; display: block; }
+.maptip { position: absolute; left: 12px; bottom: 12px; right: 12px; pointer-events: none; }
+
+.tablewrap { overflow-x: auto; max-height: 720px; overflow-y: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 13px; }
+th, td { text-align: left; padding: 7px 12px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+th { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); position: sticky; top: 0; background: var(--panel); font-weight: 600; }
+td.r, th.r { text-align: right; }
+tr.clickable { cursor: pointer; }
+tr.clickable:hover td { background: var(--bg); }
+.tag { font-size: 11px; padding: 1px 6px; border-radius: 4px; background: var(--line); color: var(--muted); }
+.tag.freq { background: var(--chart-soft); color: var(--chart); }
+
+.bt { padding: 16px; display: flex; flex-direction: column; gap: 14px; }
+.bt .row { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; }
+.bt label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 500; }
+.bt input[type="number"] { width: 90px; border: 1px solid var(--line-strong); border-radius: 6px; padding: 4px 6px; background: var(--panel); }
+.big { font: 700 36px/1 var(--f-display); }
+.big small { font: 400 14px var(--f-body); color: var(--muted); }
+.ok { color: var(--good); } .no { color: var(--muted); }
+
+.loading { display: flex; align-items: center; gap: 10px; color: var(--muted); padding: 30px; justify-content: center; }
+.bar { width: 160px; height: 4px; background: var(--line); border-radius: 2px; overflow: hidden; }
+.bar i { display: block; height: 100%; width: 40%; background: var(--chart); animation: slide 1s ease-in-out infinite alternate; }
+@keyframes slide { from { margin-left: 0; } to { margin-left: 60%; } }
+@media (prefers-reduced-motion: reduce) { .bar i { animation: none; width: 100%; } }
+/* Top-level views: Find gaps / Agent harness */
+.views { margin-left: auto; align-self: center; }
+.views button { padding: 7px 16px; font-size: 13.5px; }
+.views button[aria-selected="true"] { background: var(--chart-soft); color: var(--ink); font-weight: 600; }
+
+/* Agent harness view: replay of recorded runs, baseline vs cap-aware */
+:root { --base: #6b5ca5; --base-soft: #ece8f7; --cap: #0f7b74; --cap-soft: #dcf1ee; --cut: var(--bad); --outer: #8a99a3; }
+:root[data-theme="dark"] { --base: #b3a5f0; --base-soft: #2a2443; --cap: #4fd1c5; --cap-soft: #12332f; --outer: #6c7c86; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --base: #b3a5f0; --base-soft: #2a2443; --cap: #4fd1c5; --cap-soft: #12332f; --outer: #6c7c86; } }
+.hv { display: flex; flex-direction: column; gap: 14px; }
+.hv .panel { padding: 16px; }
+.hv h2 { font: 700 20px/1.25 var(--f-display); margin: 0 0 6px; }
+.hv h3 { font: 700 17px/1.2 var(--f-display); margin: 0; }
+.hv p { margin: 0; }
+.hv-intro p { max-width: 95ch; color: var(--muted); }
+.hv-intro p + p { margin-top: 6px; }
+.hv-intro b { color: var(--ink); }
+.feat { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.feat button { border: 1px solid var(--line-strong); background: var(--panel); border-radius: 999px; padding: 5px 12px; cursor: pointer; font-size: 12.5px; }
+.feat button[aria-pressed="true"] { background: var(--ink); color: var(--panel); border-color: var(--ink); }
+.hv-ctl { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: end; }
+.hv-ctl label, .hv-ctl .lbl { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--muted); font-weight: 500; }
+.hv-ctl select { min-width: 0; max-width: 100%; font-size: 13px; padding: 5px 6px; }
+.hv-ctl .seg button { flex: none; padding: 5px 10px; }
+.hv-ctl .grow { flex: 1 1 260px; }
+.hv-ctl .grow select { width: 100%; }
+.hv-play { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+.hv-play .go { padding: 8px 18px; font-size: 14px; min-width: 96px; }
+.clock { font: 600 18px var(--f-mono); margin-left: auto; }
+.clock small { font: 400 12px var(--f-body); color: var(--muted); }
+.pairnote { margin-top: 10px; font-size: 13px; }
+.pairnote code { font-size: 12px; background: var(--bg); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
+
+.lanes { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+@media (max-width: 900px) { .lanes { grid-template-columns: minmax(0, 1fr); } }
+.lane { display: flex; flex-direction: column; gap: 10px; border-top: 4px solid var(--lc); }
+.lane.b { --lc: var(--base); --ls: var(--base-soft); }
+.lane.c { --lc: var(--cap); --ls: var(--cap-soft); }
+.lane-h { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.lane-h h3 { color: var(--lc); }
+.lane-h span { font-size: 12.5px; color: var(--muted); }
+.lstats { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; margin: 0; }
+@media (max-width: 520px) { .lstats { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.lstats div { background: var(--bg); border-radius: 6px; padding: 6px 8px; min-width: 0; }
+.lstats dt { font-size: 10.5px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lstats dd { margin: 0; font: 600 16px var(--f-mono); font-variant-numeric: tabular-nums; }
+.lstats dd.hot { color: var(--cut); }
+.now { font-size: 12.5px; color: var(--muted); min-height: 1.5em; display: flex; align-items: center; gap: 6px; }
+.now i { width: 8px; height: 8px; border-radius: 50%; background: var(--line-strong); flex: none; }
+.now.live i { background: var(--lc); animation: pulse 1s ease-in-out infinite alternate; }
+@keyframes pulse { from { opacity: 1; } to { opacity: .3; } }
+@media (prefers-reduced-motion: reduce) { .now.live i { animation: none; } }
+
+.tl { position: relative; height: 34px; background: var(--bg); border-radius: 6px; overflow: hidden; }
+.tl .blk { position: absolute; top: 6px; height: 14px; border-radius: 2px; min-width: 2px; opacity: .18; transition: opacity .2s; }
+.tl .blk.on { opacity: 1; }
+.tl .blk.o { background: var(--outer); }
+.tl .blk.i { background: var(--lc); }
+.tl .blk.cut { background: repeating-linear-gradient(135deg, var(--cut) 0 3px, transparent 3px 5px); outline: 1px solid var(--cut); }
+.tl .blk.fs { background: var(--gap); }
+.tl .att { position: absolute; bottom: 3px; height: 8px; border: 1px solid var(--line-strong); border-top: 0; border-radius: 0 0 3px 3px; opacity: .25; }
+.tl .att.on { opacity: 1; }
+.tl .att.ok { border-color: var(--good); }
+.tl .att.bad { border-color: var(--cut); }
+.tl .head { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--ink); left: 0; }
+.tl .end { position: absolute; top: 0; bottom: 0; border-left: 1px dashed var(--muted); }
+.tlkey { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 11.5px; color: var(--muted); }
+.tlkey i { display: inline-block; width: 12px; height: 9px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+
+.feed { list-style: none; margin: 0; padding: 0 2px 0 0; display: flex; flex-direction: column; gap: 8px; height: 520px; overflow-y: auto; scroll-behavior: auto; }
+.feed li { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font-size: 12.5px; min-width: 0; }
+.feed .who { display: flex; justify-content: space-between; gap: 8px; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); font-weight: 600; }
+.feed .who .num { text-transform: none; letter-spacing: 0; font-weight: 500; }
+.feed li.outer { background: var(--bg); }
+.feed li.harness { border-color: var(--lc); background: var(--ls); }
+.feed li.harness q { display: block; font-style: italic; margin-top: 3px; }
+.feed li.harness q::before, .feed li.harness q::after { content: ""; }
+.feed li.harness.base { border-color: var(--line-strong); background: var(--bg); }
+.feed li.end-ok { border-color: var(--good); }
+.feed li.end-bad { border-color: var(--cut); }
+.feed li.final { font-weight: 600; font-size: 13.5px; }
+.think { margin: 5px 0 0; font: 11.5px/1.45 var(--f-mono); color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 110px; overflow-y: auto; }
+.think .gap { color: var(--line-strong); font-style: italic; }
+.meter { position: relative; height: 8px; background: var(--line); border-radius: 4px; margin-top: 6px; overflow: hidden; }
+.meter i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--lc); border-radius: 4px; }
+.meter.cut i { background: var(--cut); }
+.mlabel { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); margin-top: 2px; }
+.mlabel .cutmsg { color: var(--cut); font-weight: 600; }
+.tcall { margin-top: 6px; font: 11.5px/1.4 var(--f-mono); background: var(--bg); border-radius: 5px; padding: 4px 7px; overflow-wrap: anywhere; }
+.tcall b { color: var(--lc); }
+.tcall .more { color: var(--muted); }
+.okc { color: var(--good); font-weight: 600; } .badc { color: var(--cut); font-weight: 600; }
+
+.verdict { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+.verdict div { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
+.verdict dt { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+.verdict dd { margin: 2px 0 0; font: 600 18px var(--f-mono); }
+.verdict dd small { font: 400 12px var(--f-body); color: var(--muted); display: block; }
+.better { color: var(--good); } .worse { color: var(--bad); }
+
+.sumgrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; margin-top: 10px; }
+@media (max-width: 1100px) { .sumgrid { grid-template-columns: minmax(0, 1fr); } }
+.sumcard { border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.sumcard h4 { margin: 0; padding: 10px 12px; font: 600 14px var(--f-display); border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.sumcard table th, .sumcard table td { white-space: normal; padding: 6px 10px; }
+.sumcard td.r { white-space: nowrap; }
+.sumcard tr.diff td { font-weight: 600; background: var(--bg); }
+.sumcard .take { padding: 10px 12px; font-size: 13px; border-top: 1px solid var(--line); }
+.pbar { display: flex; height: 14px; border-radius: 4px; overflow: hidden; margin: 10px 12px 4px; }
+.pbar span { display: block; height: 100%; }
+.pkey { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 11.5px; color: var(--muted); padding: 0 12px 10px; }
+.pkey i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+.how { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; margin-top: 10px; }
+.how div { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; font-size: 13px; }
+.how h4 { margin: 0 0 4px; font: 600 14px var(--f-display); }
+.how q { display: block; font: 12px/1.45 var(--f-mono); background: var(--bg); padding: 6px 8px; border-radius: 5px; margin-top: 6px; quotes: none; }
+details.pertask { margin-top: 12px; }
+details.pertask summary { cursor: pointer; font-size: 13px; color: var(--muted); }
+
+/* Race strip: both runs on one time axis, stays at the top while the feeds scroll */
+.race { position: sticky; top: 0; z-index: 6; display: flex; flex-direction: column; gap: 6px; padding: 12px 16px !important; }
+.rrow { display: grid; grid-template-columns: 92px minmax(0, 1fr) 128px; gap: 10px; align-items: center; }
+.rrow.b { --lc: var(--base); } .rrow.c { --lc: var(--cap); }
+.rname { font: 700 13.5px var(--f-display); color: var(--lc); }
+.rtrack { position: relative; height: 16px; background: var(--bg); border-radius: 8px; overflow: hidden; }
+.rfill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: var(--lc); border-radius: 8px; }
+.rtime { font: 600 14px var(--f-mono); text-align: right; white-space: nowrap; }
+.rtime.ok { color: var(--good); } .rtime.bad { color: var(--bad); }
+.rmsg { font-size: 14px; min-height: 1.5em; margin: 2px 0 0 !important; }
+.rmsg b.better { color: var(--good); }
+@media (max-width: 520px) { .rrow { grid-template-columns: 70px minmax(0, 1fr) 96px; } }
+
+/* Simplified harness view: headline, case, compare, folded details */
+.hv-head .lead { color: var(--muted); max-width: 90ch; }
+.heads { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; margin: 14px 0 10px; }
+.ht { border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 14px; align-items: center; }
+.ht-model { grid-column: 1 / -1; font: 700 15px var(--f-display); }
+.ht-big { font: 700 46px/1 var(--f-display); font-variant-numeric: tabular-nums; }
+.ht-lab { font-size: 13px; color: var(--muted); }
+.ht-list { grid-column: 1 / -1; margin: 8px 0 0; padding-left: 18px; font-size: 13px; }
+.ht-note { grid-column: 1 / -1; margin: 0 !important; }
+.hv .why { font-size: 13.5px; max-width: 95ch; }
+.hv .step { margin-bottom: 10px; }
+.hv .step h2 { margin: 0; font-size: 17px; }
+.hv-watch { display: flex; flex-direction: column; gap: 12px; }
+.hv-watch .race { position: static; padding: 0 !important; }
+.hv-watch .hv-play { margin-top: 0; padding-top: 12px; }
+.rrow { grid-template-columns: 92px minmax(0, 1fr) 128px; }
+.rstat { grid-column: 2 / -1; font-size: 12.5px; color: var(--muted); min-height: 1.4em; margin-top: -4px; }
+details.fold > summary { cursor: pointer; font: 600 15px var(--f-display); list-style-position: inside; }
+details.fold[open] > summary { margin-bottom: 12px; }
+details.fold .lane { border: 1px solid var(--line); border-top: 4px solid var(--lc); border-radius: 10px; padding: 12px; }
+#hv-any { margin-top: 10px; }
+#hv-any .hv-ctl { margin-top: 4px; }
+
+/* Scoreboard: recorded time of the selected pair, shown before playing */
+.score { display: flex; flex-direction: column; gap: 10px; }
+.sc-title { margin: 0; font: 600 12px var(--f-body); text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.sc-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+@media (max-width: 700px) { .sc-row { grid-template-columns: minmax(0, 1fr); } }
+.sc { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; text-align: center; min-width: 0; }
+.sc.b { border-top: 4px solid var(--base); } .sc.c { border-top: 4px solid var(--cap); } .sc.d { background: var(--bg); }
+.sc h4 { margin: 0; font: 700 15px var(--f-display); }
+.sc.b h4 { color: var(--base); } .sc.c h4 { color: var(--cap); }
+.sc-big { font: 700 44px/1.1 var(--f-display); font-variant-numeric: tabular-nums; margin: 4px 0; }
+.sc-big small { font-size: 18px; font-weight: 500; color: var(--muted); }
+.sc-big.better small, .sc-big.worse small { color: inherit; }
+.sc-sub { font-size: 12.5px; color: var(--muted); }
+.sc-all { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 13px; align-items: baseline; border-top: 1px solid var(--line); padding-top: 10px; }
+.build { font-family: var(--f-mono); }
+
+footer.src { margin-top: 22px; font-size: 12px; color: var(--muted); }
+footer.src a { color: inherit; }
+</style>
+
+<div class="wrap">
+  <header class="top">
+    <h1>
+      <svg class="logo" viewBox="0 0 28 28" aria-hidden="true">
+        <circle cx="7" cy="9" r="4.5" fill="none" stroke="var(--chart)" stroke-width="2"/>
+        <circle cx="21" cy="19" r="4.5" fill="none" stroke="var(--chart)" stroke-width="2"/>
+        <path d="M10.5 12 L17.5 16.5" stroke="var(--gap)" stroke-width="2" stroke-dasharray="2.5 2.5"/>
+      </svg>
+      GapMap
+    </h1>
+    <p>Give it a set of papers. It finds pairs of research concepts that are each well studied and close in meaning, but rarely studied together.</p>
+    <nav class="seg views" role="tablist" aria-label="View">
+      <button type="button" role="tab" id="go-gaps" aria-selected="true">Find gaps</button>
+      <button type="button" role="tab" id="go-harness" aria-selected="false">Agent harness</button>
+    </nav>
+  </header>
+
+  <div class="layout" id="view-gaps">
+    <!-- Input rail -->
+    <aside class="rail">
+      <section class="panel" aria-labelledby="s1">
+        <div class="step"><b>1</b><h2 id="s1">Your papers</h2></div>
+        <div class="seg" role="group" aria-label="How to add papers">
+          <button type="button" id="src-paste" aria-pressed="true">Paste</button>
+          <button type="button" id="src-file" aria-pressed="false">Upload file</button>
+        </div>
+        <div id="pane-paste">
+          <textarea id="paste" spellcheck="false" aria-label="Papers, one per block"></textarea>
+          <p class="hint">One paper per block, blocks separated by a blank line. First line is the title, the rest is the abstract. Optional lines: <code>Year: 2023</code>, <code>Keywords: a; b</code>, <code>URL: …</code>. You can also paste BibTeX.</p>
+        </div>
+        <div id="pane-file" hidden>
+          <div class="drop" id="drop">
+            <span>Drop a file here</span>
+            <label class="filebtn">Choose file<input type="file" id="file" accept=".csv,.tsv,.json,.bib,.txt"></label>
+            <span class="hint">CSV or TSV (columns title, abstract, year, keywords), JSON array, BibTeX (.bib), or text in the paste format.</span>
+          </div>
+        </div>
+        <div class="status" id="parse-status" role="status"></div>
+      </section>
+
+      <section class="panel" aria-labelledby="s2">
+        <div class="step"><b>2</b><h2 id="s2">Where to measure</h2></div>
+        <div class="seg" role="group" aria-label="Corpus to measure co-occurrence in">
+          <button type="button" id="mode-acl" aria-pressed="true">ACL Anthology</button>
+          <button type="button" id="mode-mine" aria-pressed="false">My papers only</button>
+        </div>
+        <p class="hint" id="mode-hint"></p>
+
+        <div class="field">
+          <label for="minp">Well studied: at least</label><output id="minp-o" class="num"></output>
+          <input type="range" id="minp" min="2" max="200" step="1">
+          <p class="hint">papers must mention each concept.</p>
+        </div>
+        <div class="field">
+          <label for="sim">Close in meaning: similarity ≥</label><output id="sim-o" class="num"></output>
+          <input type="range" id="sim" min="0.40" max="0.95" step="0.01">
+        </div>
+        <div class="field">
+          <label for="ov">Rarely together: overlap ≤</label><output id="ov-o" class="num"></output>
+          <input type="range" id="ov" min="0" max="0.30" step="0.005">
+          <p class="hint" id="ov-hint"></p>
+        </div>
+        <label class="check"><input type="checkbox" id="era" checked><span>Only pairs active in the same years <span class="hint">(skips pairs where one topic faded before the other rose)</span></span></label>
+
+        <details class="more">
+          <summary>More options</summary>
+          <div class="inner">
+            <label class="check" style="align-items:center">Overlap measure
+              <select id="measure">
+                <option value="overlap">Overlap coefficient: together ÷ smaller topic</option>
+                <option value="jaccard">Jaccard: together ÷ either (GapMap plugin rule)</option>
+              </select>
+            </label>
+            <div>
+              <label for="extra" style="font-weight:500;font-size:13px">Extra concepts to look for</label>
+              <textarea id="extra" spellcheck="false" placeholder="one per line, e.g. graph neural networks"></textarea>
+              <p class="hint">Used in "My papers only". They have no embedding, so their similarity comes from shared neighbouring concepts.</p>
+            </div>
+            <div>
+              <label for="alias" style="font-weight:500;font-size:13px">Synonyms</label>
+              <textarea id="alias" spellcheck="false" placeholder="LLMs = large language models"></textarea>
+              <p class="hint">One per line, <code>alias = concept</code>. The alias counts as a mention of the concept.</p>
+            </div>
+          </div>
+        </details>
+        <button class="go" id="run" type="button">Find gaps</button>
+      </section>
+    </aside>
+
+    <!-- Results -->
+    <main class="results" id="results" aria-live="polite">
+      <dl class="panel summary" id="summary"></dl>
+      <div class="panel">
+        <div class="tabs" role="tablist">
+          <button role="tab" id="t-gaps" aria-selected="true">Gaps <span class="count num" id="c-gaps">0</span></button>
+          <button role="tab" id="t-map" aria-selected="false">Concept map</button>
+          <button role="tab" id="t-concepts" aria-selected="false">Concepts <span class="count num" id="c-concepts">0</span></button>
+          <button role="tab" id="t-bt" aria-selected="false">Backtest</button>
+        </div>
+        <div id="v-gaps" class="gapview">
+          <div style="min-width:0;border-right:1px solid var(--line)">
+            <div class="toolbar">
+              <input type="search" id="q" placeholder="Filter by concept" aria-label="Filter gaps by concept">
+              <span id="filterchip"></span>
+              <button class="btn" id="copy" type="button">Copy as CSV</button>
+            </div>
+            <ul class="gaplist" id="gaplist"></ul>
+          </div>
+          <div class="detail" id="detail"></div>
+        </div>
+        <div id="v-map" hidden>
+          <div class="toolbar legend">
+            <span><i style="border-color:var(--chart)"></i>studied together</span>
+            <span><i style="border-color:var(--gap);border-top-style:dashed"></i>gap</span>
+            <span>● in your papers &nbsp; ○ other concepts</span>
+            <span>Click a concept to filter the gap list.</span>
+          </div>
+          <div class="mapbox" id="mapbox"></div>
+        </div>
+        <div id="v-concepts" hidden><div class="tablewrap" id="ctable"></div></div>
+        <div id="v-bt" hidden><div class="bt" id="bt"></div></div>
+      </div>
+    </main>
+  </div>
+
+  <section id="view-harness" class="hv" hidden aria-labelledby="hv-title"></section>
+
+  <footer class="src">
+    Concept vocabulary (493 NLP concepts), their embeddings (all-MiniLM-L6-v2, projected to 32 dimensions) and the reference corpus (21,934 papers, 2016–2024) come from the GapMap plugins of COMP 580. Paper metadata: <a href="https://aclanthology.org/" target="_blank" rel="noopener">ACL Anthology</a>, CC BY 4.0. Everything runs in your browser; your papers are not sent anywhere. <span class="build" id="build">Build __BUILD__</span><script>{const b=document.getElementById("build");if(b.textContent.includes("__"+"BUILD__"))b.textContent="Build source (index.html)";}</script>
+  </footer>
+</div>
+
+<script src="data/vocab.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
+<script>
+"use strict";
+/* ---------- Example input (written for this demo, clearly marked) ---------- */
+const EXAMPLE = `# Example papers written for this demo. Replace them with your own.
+
+Grounding Meeting Summaries with Retrieved Evidence
+Year: 2024
+We study dialogue summarization for long meetings. A retrieval-augmented generation pipeline selects transcript spans before an instruction tuning stage, and we measure factual consistency of the summaries against human judgements.
+
+Few Labels, Many Platforms: Hate Speech Detection with Data Augmentation
+Year: 2023
+Hate speech detection models degrade on new platforms. We combine data augmentation with knowledge distillation from large language models and evaluate cross-lingual transfer to three low-resource languages.
+
+Prompting Is Not Enough: Chain-of-Thought for Fact Verification
+Year: 2024
+We test chain-of-thought prompting and in-context learning for fact verification. Large language models produce fluent rationales that are often unfaithful; hallucination detection on the rationale improves accuracy.
+
+Adapters for Code-Switched Speech
+Year: 2023
+Parameter-efficient fine-tuning with low-rank adaptation lets one multilingual model handle code-switching in speech recognition at a fraction of the training cost.
+
+Which Sentences Matter? Abstractive Summarization Under a Length Budget
+Year: 2022
+Abstractive summarization systems are judged with automatic metrics that miss omissions. We propose a summarization evaluation protocol based on question answering over source facts.
+
+Distilling Reasoning into Small Models
+Year: 2024
+Knowledge distillation transfers chain-of-thought prompting behaviour from large language models into small students, with instruction tuning on generated rationales.`;
+
+/* ---------- Normalization (the GapMap plugins' matching rule) ---------- */
+const stem = t => (t.length > 3 && t.endsWith("s") && !/(ss|us|is)$/.test(t)) ? t.slice(0, -1) : t;
+const tokens = s => (s || "").normalize("NFKC").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim().split(/\s+/).filter(Boolean).map(stem);
+const phrase = s => " " + tokens(s).join(" ") + " ";
+const nested = (pa, pb) => pa.includes(pb) || pb.includes(pa);
+
+const VOCAB = window.GAPMAP_VOCAB || { names: [], embeddings: [] };
+const VOCAB_PHRASE = VOCAB.names.map(phrase);
+const VOCAB_BY_PHRASE = new Map(VOCAB_PHRASE.map((p, i) => [p, i]));
+const VOCAB_NORM = VOCAB.embeddings.map(e => Math.sqrt(e.reduce((s, x) => s + x * x, 0)));
+const cosEmb = (a, b) => { const A = VOCAB.embeddings[a], B = VOCAB.embeddings[b]; let d = 0; for (let k = 0; k < A.length; k++) d += A[k] * B[k]; return d / (VOCAB_NORM[a] * VOCAB_NORM[b]); };
+
+/* ---------- Parsing papers ---------- */
+function parseCSV(text, delim) {
+  const rows = []; let row = [], f = "", q = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) { if (c === '"') { if (text[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += c; }
+    else if (c === '"') q = true;
+    else if (c === delim) { row.push(f); f = ""; }
+    else if (c === "\n" || c === "\r") { if (c === "\r" && text[i + 1] === "\n") i++; row.push(f); rows.push(row); row = []; f = ""; }
+    else f += c;
+  }
+  if (f || row.length) { row.push(f); rows.push(row); }
+  const head = (rows.shift() || []).map(h => h.trim().toLowerCase());
+  const col = names => head.findIndex(h => names.includes(h));
+  const ix = { title: col(["title", "paper title"]), abstract: col(["abstract", "summary", "text"]), year: col(["year", "publication year", "date"]),
+    keywords: col(["keywords", "concepts", "author keywords", "tags"]), id: col(["id", "paper_id", "doi"]), url: col(["url", "link"]) };
+  if (ix.title < 0 && ix.abstract < 0) throw new Error("The file needs a 'title' or 'abstract' column.");
+  return rows.filter(r => r.some(x => x.trim())).map(r => ({
+    id: ix.id >= 0 ? r[ix.id] : "", title: ix.title >= 0 ? r[ix.title] : "", abstract: ix.abstract >= 0 ? r[ix.abstract] : "",
+    year: ix.year >= 0 ? parseInt(String(r[ix.year]).slice(0, 4), 10) : NaN, keywords: ix.keywords >= 0 ? splitKw(r[ix.keywords]) : [], url: ix.url >= 0 ? r[ix.url] : "" }));
+}
+const splitKw = s => (s || "").split(/[;,|]/).map(x => x.trim()).filter(Boolean);
+function parseBib(text) {
+  const out = [];
+  for (const chunk of text.split(/@\w+\s*\{/).slice(1)) {
+    const get = name => { const m = chunk.match(new RegExp("\\b" + name + "\\s*=\\s*(\\{((?:[^{}]|\\{[^{}]*\\})*)\\}|\"([^\"]*)\"|(\\d+))", "i")); return m ? (m[2] ?? m[3] ?? m[4] ?? "").replace(/[{}]/g, "").replace(/\s+/g, " ").trim() : ""; };
+    const key = (chunk.match(/^\s*([^,\s]+)\s*,/) || [])[1] || "";
+    out.push({ id: key, title: get("title"), abstract: get("abstract"), year: parseInt(get("year"), 10), keywords: splitKw(get("keywords")), url: get("url") || (get("doi") ? "https://doi.org/" + get("doi") : "") });
+  }
+  return out;
+}
+function parseJSON(text) {
+  let d = JSON.parse(text); if (!Array.isArray(d)) d = d.papers || d.items || [];
+  return d.map(p => ({ id: p.id || p.paper_id || p.doi || "", title: p.title || "", abstract: p.abstract || p.summary || "", year: parseInt(p.year, 10),
+    keywords: Array.isArray(p.keywords) ? p.keywords : Array.isArray(p.concepts) ? p.concepts : splitKw(p.keywords || ""), url: p.url || "" }));
+}
+function parsePlain(text) {
+  if (/^\s*@\w+\s*\{/m.test(text)) return parseBib(text);
+  const out = [];
+  for (const block of text.replace(/\r/g, "").split(/\n\s*\n/)) {
+    const lines = block.split("\n").map(l => l.trim()).filter(l => l && !l.startsWith("#"));
+    if (!lines.length) continue;
+    const p = { id: "", title: "", abstract: "", year: NaN, keywords: [], url: "" }; const body = [];
+    for (const l of lines) {
+      const m = l.match(/^(year|keywords|concepts|url|id)\s*:\s*(.*)$/i);
+      if (m) { const k = m[1].toLowerCase(); if (k === "year") p.year = parseInt(m[2], 10); else if (k === "url") p.url = m[2]; else if (k === "id") p.id = m[2]; else p.keywords = splitKw(m[2]); }
+      else if (!p.title) p.title = l; else body.push(l);
+    }
+    p.abstract = body.join(" "); out.push(p);
+  }
+  return out;
+}
+function parseFile(name, text) {
+  const ext = name.toLowerCase().split(".").pop();
+  if (ext === "csv") return parseCSV(text, ",");
+  if (ext === "tsv") return parseCSV(text, "\t");
+  if (ext === "json") return parseJSON(text);
+  if (ext === "bib") return parseBib(text);
+  return parsePlain(text);
+}
+
+/* ---------- Concept extraction ---------- */
+function buildConcepts(extraText, aliasText) {
+  // Concepts: the 493-term vocabulary plus the user's extra terms. Each concept: {name, vi (vocab index or -1), phrases}
+  const list = VOCAB.names.map((n, i) => ({ name: n, vi: i, phrases: [VOCAB_PHRASE[i]], key: VOCAB_PHRASE[i] }));
+  const byKey = new Map(list.map((c, i) => [c.key, i]));
+  for (const line of (extraText || "").split("\n")) {
+    const p = phrase(line); if (p.trim() === "" || byKey.has(p)) continue;
+    byKey.set(p, list.length); list.push({ name: line.trim().toLowerCase(), vi: -1, phrases: [p], key: p });
+  }
+  const aliasErrors = [];
+  for (const line of (aliasText || "").split("\n")) {
+    if (!line.trim()) continue;
+    const [a, c] = line.split("="); const pa = phrase(a || ""), pc = phrase(c || "");
+    if (!c || pa.trim() === "" || !byKey.has(pc)) { aliasErrors.push(line.trim()); continue; }
+    list[byKey.get(pc)].phrases.push(pa);
+  }
+  return { list, byKey, aliasErrors };
+}
+function tagPapers(papers, C) {
+  for (const p of papers) {
+    const text = phrase(p.title + " " + p.abstract);
+    const found = new Set();
+    C.list.forEach((c, i) => { if (c.phrases.some(ph => text.includes(ph))) found.add(i); });
+    for (const kw of p.keywords || []) { const k = phrase(kw); if (C.byKey.has(k)) found.add(C.byKey.get(k)); else { const j = C.list.findIndex(c => c.phrases.includes(k)); if (j >= 0) found.add(j); } }
+    p.concepts = [...found].sort((a, b) => a - b);
+  }
+  return papers;
+}
+
+/* ---------- Bitsets ---------- */
+const popc = x => { x -= (x >>> 1) & 0x55555555; x = (x & 0x33333333) + ((x >>> 2) & 0x33333333); return (((x + (x >>> 4)) & 0x0F0F0F0F) * 0x01010101) >>> 24; };
+function andCount(A, B, M) { let n = 0; if (M) { for (let k = 0; k < A.length; k++) n += popc(A[k] & B[k] & M[k]); } else { for (let k = 0; k < A.length; k++) n += popc(A[k] & B[k]); } return n; }
+function bitsCount(A, M) { let n = 0; if (M) { for (let k = 0; k < A.length; k++) n += popc(A[k] & M[k]); } else { for (let k = 0; k < A.length; k++) n += popc(A[k]); } return n; }
+function listBits(W, limit) { const out = []; for (let k = 0; k < W.length && out.length < limit; k++) { let w = W[k]; while (w) { const t = w & -w; out.push(k * 32 + (31 - Math.clz32(t))); w ^= t; if (out.length >= limit) break; } } return out; }
+
+/* ---------- Corpus model ----------
+   A corpus is {n, years (array or null), bits: Map conceptId -> Uint32Array, ref(i) -> paper display} */
+function corpusFromPapers(papers) {
+  const n = papers.length, words = Math.ceil(n / 32) || 1, bits = new Map();
+  papers.forEach((p, i) => { for (const c of p.concepts) { if (!bits.has(c)) bits.set(c, new Uint32Array(words)); bits.get(c)[i >> 5] |= 1 << (i & 31); } });
+  const years = papers.some(p => Number.isFinite(p.year)) ? papers.map(p => Number.isFinite(p.year) ? p.year : null) : null;
+  return { n, words, years, bits, paper: i => papers[i] };
+}
+let ACL = null;
+function corpusFromACL() {
+  if (ACL) return ACL;
+  const P = window.GAPMAP_CORPUS.papers, n = P.length, words = Math.ceil(n / 32), bits = new Map();
+  P.forEach((p, i) => { for (const c of p[2]) { if (!bits.has(c)) bits.set(c, new Uint32Array(words)); bits.get(c)[i >> 5] |= 1 << (i & 31); } });
+  ACL = { n, words, years: P.map(p => p[1]), bits, paper: i => ({ id: P[i][0], year: P[i][1], title: P[i][0], url: "https://aclanthology.org/" + P[i][0] + "/" }) };
+  return ACL;
+}
+function loadACL() {
+  if (window.GAPMAP_CORPUS) return Promise.resolve();
+  return new Promise((ok, fail) => { const s = document.createElement("script"); s.src = "data/acl-corpus.js"; s.onload = ok; s.onerror = () => fail(new Error("Could not load the ACL Anthology corpus (data/acl-corpus.js).")); document.head.appendChild(s); });
+}
+function yearMask(corpus, test) { const M = new Uint32Array(corpus.words); corpus.years.forEach((y, i) => { if (y != null && test(y)) M[i >> 5] |= 1 << (i & 31); }); return M; }
+
+/* ---------- The gap rule ---------- */
+function findGaps(corpus, C, focus, prm, mask) {
+  // Frequent concepts in (masked) corpus
+  const cnt = new Map();
+  for (const [c, B] of corpus.bits) { const k = bitsCount(B, mask); if (k > 0) cnt.set(c, k); }
+  const F = [...cnt.keys()].filter(c => cnt.get(c) >= prm.minPapers).sort((a, b) => a - b);
+  const idx = new Map(F.map((c, i) => [c, i])), m = F.length;
+  const co = new Int32Array(m * m);
+  for (let i = 0; i < m; i++) for (let j = i + 1; j < m; j++) { const v = andCount(corpus.bits.get(F[i]), corpus.bits.get(F[j]), mask); co[i * m + j] = v; co[j * m + i] = v; }
+  // Year profiles for the same-era check
+  let prof = null;
+  if (prm.era && corpus.years) {
+    const ys = corpus.years.filter(y => y != null); const y0 = Math.min(...ys), y1 = Math.max(...ys);
+    if (y1 > y0) {
+      prof = F.map(c => { const v = new Float64Array(y1 - y0 + 1); const B = corpus.bits.get(c); for (const i of listBits(mask ? B.map((w, k) => w & mask[k]) : B, 1e9)) { const y = corpus.years[i]; if (y != null) v[y - y0]++; } return v; });
+    }
+  }
+  const cosv = (u, v) => { let d = 0, a = 0, b = 0; for (let k = 0; k < u.length; k++) { d += u[k] * v[k]; a += u[k] * u[k]; b += v[k] * v[k]; } return a && b ? d / Math.sqrt(a * b) : 0; };
+  const ctxSim = (i, j) => { let d = 0, a = 0, b = 0; for (let k = 0; k < m; k++) { if (k === i || k === j) continue; const u = co[i * m + k], v = co[j * m + k]; d += u * v; a += u * u; b += v * v; } return a && b ? d / Math.sqrt(a * b) : 0; };
+  const related = [], gaps = [];
+  for (let i = 0; i < m; i++) for (let j = i + 1; j < m; j++) {
+    const a = F[i], b = F[j];
+    if (focus && !focus.has(a) && !focus.has(b)) continue;
+    const ca = C.list[a], cb = C.list[b];
+    if (nested(ca.key, cb.key)) continue;
+    const useEmb = ca.vi >= 0 && cb.vi >= 0;
+    const sim = useEmb ? cosEmb(ca.vi, cb.vi) : ctxSim(i, j);
+    if (sim < prm.sim) continue;
+    const na = cnt.get(a), nb = cnt.get(b), both = co[i * m + j];
+    const ov = prm.measure === "jaccard" ? both / (na + nb - both) : both / Math.min(na, nb);
+    const era = prof ? cosv(prof[i], prof[j]) : null;
+    const rec = { a, b, na, nb, both, sim, simSrc: useEmb ? "meaning" : "shared neighbours", ov, era, expected: na * nb / corpus.n };
+    related.push(rec);
+    if (ov <= prm.maxOv && (era == null || era >= 0.5)) {
+      rec.score = sim * Math.log2(1 + Math.min(na, nb)) * (prm.maxOv > 0 ? 1 - ov / prm.maxOv * 0.5 : 1);
+      gaps.push(rec);
+    }
+  }
+  gaps.sort((x, y) => y.score - x.score);
+  return { F, cnt, co, idx, related, gaps };
+}
+
+/* ---------- State ---------- */
+const $ = id => document.getElementById(id);
+const S = { src: "paste", mode: "acl", papers: [], C: null, res: null, corpus: null, focus: null, sel: 0, filter: null, region: null, tab: "gaps", fileText: null, fileName: null };
+const DEFAULTS = { acl: { minPapers: 30, sim: 0.65, maxOv: 0.05 }, mine: { minPapers: 2, sim: 0.60, maxOv: 0.10 } };
+const store = { get(k) { try { return localStorage.getItem("gapmap:" + k); } catch { return null; } }, set(k, v) { try { localStorage.setItem("gapmap:" + k, v); } catch {} } };
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const fmt = n => n.toLocaleString("en-US");
+const name = c => S.C.list[c].name;
+
+function setMode(mode, resetParams) {
+  S.mode = mode;
+  $("mode-acl").setAttribute("aria-pressed", mode === "acl"); $("mode-mine").setAttribute("aria-pressed", mode === "mine");
+  $("mode-hint").textContent = mode === "acl"
+    ? "Concepts found in your papers are measured across 21,934 ACL Anthology papers (2016–2024). Best for a handful of papers."
+    : "Concepts are counted in your papers only. Needs a larger set (a few hundred papers works well).";
+  $("minp").max = mode === "acl" ? 300 : Math.max(10, Math.ceil(S.papers.length / 2) || 10);
+  if (resetParams) { const d = DEFAULTS[mode]; $("minp").value = mode === "mine" ? Math.max(2, Math.ceil(S.papers.length * 0.04)) : d.minPapers; $("sim").value = d.sim; $("ov").value = d.maxOv; }
+  syncOutputs();
+}
+function syncOutputs() {
+  $("minp-o").textContent = $("minp").value; $("sim-o").textContent = (+$("sim").value).toFixed(2);
+  const ov = +$("ov").value; $("ov-o").textContent = (ov * 100).toFixed(1) + "%";
+  $("ov-hint").textContent = $("measure").value === "jaccard" ? "of papers mentioning either concept mention both." : "of the smaller topic's papers also mention the other.";
+}
+function params() { return { minPapers: +$("minp").value, sim: +$("sim").value, maxOv: +$("ov").value, measure: $("measure").value, era: $("era").checked }; }
+
+function readPapers() {
+  const raw = S.src === "paste" ? parsePlain($("paste").value) : (S.fileText != null ? parseFile(S.fileName, S.fileText) : []);
+  return raw.filter(p => (p.title || p.abstract || (p.keywords || []).length)).map((p, i) => ({ ...p, id: p.id || "P" + (i + 1), year: Number.isFinite(p.year) ? p.year : NaN }));
+}
+
+async function run() {
+  const btn = $("run"); btn.disabled = true; btn.textContent = "Finding gaps…";
+  const st = $("parse-status"); st.className = "status";
+  try {
+    let papers;
+    try { papers = readPapers(); } catch (e) { throw new Error("Could not read the papers: " + e.message); }
+    if (!papers.length) throw new Error(S.src === "paste" ? "Paste at least one paper (title and abstract)." : "Choose a file first.");
+    const C = buildConcepts($("extra").value, $("alias").value);
+    tagPapers(papers, C);
+    S.papers = papers; S.C = C;
+    const tagged = papers.filter(p => p.concepts.length).length;
+    const yrs = papers.filter(p => Number.isFinite(p.year)).length;
+    st.className = "status ok";
+    st.textContent = `Read ${fmt(papers.length)} paper${papers.length === 1 ? "" : "s"}; ${fmt(tagged)} mention at least one known concept${yrs ? `, ${fmt(yrs)} have a year` : ""}.` + (C.aliasErrors.length ? ` Skipped synonyms with an unknown concept: ${C.aliasErrors.join("; ")}.` : "");
+    if (S.mode === "mine" && +$("minp").value > Math.max(2, papers.length)) $("minp").value = Math.max(2, Math.ceil(papers.length * 0.04));
+    $("minp").max = S.mode === "acl" ? 300 : Math.max(10, Math.ceil(papers.length / 2)); syncOutputs();
+    if (S.mode === "acl") { $("summary").innerHTML = `<div class="loading" style="grid-column:1/-1"><span class="bar"><i></i></span>Loading the ACL Anthology corpus…</div>`; await loadACL(); }
+    await new Promise(r => setTimeout(r, 20));
+    const focus = new Set(); for (const p of papers) for (const c of p.concepts) if (S.mode === "mine" || C.list[c].vi >= 0) focus.add(c);
+    const corpus = S.mode === "acl" ? corpusFromACL() : corpusFromPapers(papers);
+    S.corpus = corpus; S.focus = focus;
+    S.res = findGaps(corpus, C, S.mode === "acl" ? focus : null, params(), null);
+    S.sel = 0; S.filter = null; S.region = null; $("q").value = "";
+    store.set("paste", $("paste").value); store.set("extra", $("extra").value); store.set("alias", $("alias").value);
+    renderAll();
+  } catch (e) { st.className = "status err"; st.textContent = e.message; renderAll(); }
+  finally { btn.disabled = false; btn.textContent = "Find gaps"; }
+}
+
+/* ---------- Rendering ---------- */
+function renderAll() { renderSummary(); renderGaps(); renderConcepts(); if (S.tab === "map") renderMap(); if (S.tab === "bt") renderBacktest(); }
+
+function renderSummary() {
+  const R = S.res, el = $("summary");
+  if (!R) { el.innerHTML = `<p class="context">Add papers on the left and press <b>Find gaps</b>.</p>`; return; }
+  const yours = S.focus.size, nF = R.F.length;
+  const where = S.mode === "acl" ? `Measured across ${fmt(S.corpus.n)} ACL Anthology papers. Only pairs that include at least one concept from your papers are shown; those concepts are <span class="mine">underlined</span>.` : `Measured in your ${fmt(S.corpus.n)} papers.`;
+  el.innerHTML = `
+    <div><dt>Your papers</dt><dd>${fmt(S.papers.length)}</dd></div>
+    <div><dt>Concepts in them</dt><dd>${fmt(yours)}</dd></div>
+    <div><dt>Well studied</dt><dd>${fmt(nF)} <small>≥ ${$("minp").value} papers</small></dd></div>
+    <div><dt>Related pairs</dt><dd>${fmt(R.related.length)}</dd></div>
+    <div><dt>Gaps</dt><dd class="gapc">${fmt(R.gaps.length)}</dd></div>
+    <p class="context">${where}</p>`;
+}
+
+function visibleGaps() {
+  if (!S.res) return [];
+  const q = $("q").value.trim().toLowerCase();
+  return S.res.gaps.filter(g => (S.filter == null || g.a === S.filter || g.b === S.filter) && (!q || name(g.a).includes(q) || name(g.b).includes(q)));
+}
+function renderGaps() {
+  const list = $("gaplist"), G = visibleGaps();
+  $("c-gaps").textContent = S.res ? S.res.gaps.length : 0;
+  $("filterchip").innerHTML = S.filter != null ? `<button class="chip" id="clearf" type="button">${esc(name(S.filter))} ✕</button>` : "";
+  if ($("clearf")) $("clearf").onclick = () => { S.filter = null; S.sel = 0; renderGaps(); };
+  if (!S.res) { list.innerHTML = ""; $("detail").innerHTML = ""; return; }
+  if (!G.length) {
+    list.innerHTML = `<li class="empty"><strong>No gaps with these settings.</strong>Try a lower similarity, a higher overlap limit, or fewer papers per concept.</li>`;
+    $("detail").innerHTML = `<p class="hint">${S.res.related.length ? `${S.res.related.length} related pairs were found, but all are studied together often enough.` : "No related pairs among the well-studied concepts."}</p>`;
+    return;
+  }
+  S.sel = Math.min(S.sel, G.length - 1);
+  const top = G[0].score;
+  list.innerHTML = G.slice(0, 300).map((g, i) => `<li><button type="button" data-i="${i}" aria-current="${i === S.sel}">
+      <span class="rank">${i + 1}</span>
+      <span class="pair">${pairHTML(g)}</span>
+      <span class="scorebar" title="Rank score"><i style="width:${Math.max(6, g.score / top * 100)}%"></i></span>
+      <span class="meta"><span><span class="num">${fmt(g.na)}</span> · <span class="num">${fmt(g.nb)}</span> papers</span><span>together <span class="num">${fmt(g.both)}</span></span><span>similarity <span class="num">${g.sim.toFixed(2)}</span></span></span>
+    </button></li>`).join("");
+  list.querySelectorAll("button[data-i]").forEach(b => b.onclick = () => { S.sel = +b.dataset.i; S.region = null; list.querySelectorAll("button[data-i]").forEach(x => x.setAttribute("aria-current", x === b)); renderDetail(G[S.sel]); });
+  renderDetail(G[S.sel]);
+}
+const pairHTML = g => `<span class="${S.focus.has(g.a) && S.mode === "acl" ? "mine" : ""}">${esc(name(g.a))}</span><span class="x">⟷</span><span class="${S.focus.has(g.b) && S.mode === "acl" ? "mine" : ""}">${esc(name(g.b))}</span>`;
+
+function bridgeOf(g) {
+  const R = S.res, m = R.F.length, i = R.idx.get(g.a), j = R.idx.get(g.b); let best = -1, bv = 0;
+  for (let k = 0; k < m; k++) { if (k === i || k === j) continue; const c = R.F[k]; if (nested(S.C.list[c].key, S.C.list[g.a].key) || nested(S.C.list[c].key, S.C.list[g.b].key)) continue; const v = Math.min(R.co[i * m + k], R.co[j * m + k]); if (v > bv) { bv = v; best = c; } }
+  return best;
+}
+const REG = [
+  { k: "a", lab: g => `A only`, col: "var(--chart)", t: [1, 0, 0] }, { k: "b", lab: g => `B only`, col: "var(--chart)", t: [0, 1, 0] },
+  { k: "ab", lab: g => `A and B, not C`, col: "var(--gap)", t: [1, 1, 0] }, { k: "abc", lab: g => `A, B and C`, col: "var(--gap)", t: [1, 1, 1] },
+  { k: "ac", lab: g => `A and C`, col: "var(--c3)", t: [1, 0, 1] }, { k: "bc", lab: g => `B and C`, col: "var(--c3)", t: [0, 1, 1] }, { k: "c", lab: g => `C only`, col: "var(--c3)", t: [0, 0, 1] }];
+function renderDetail(g) {
+  const el = $("detail"), cor = S.corpus, c = bridgeOf(g);
+  const A = cor.bits.get(g.a), B = cor.bits.get(g.b), Cb = c >= 0 ? cor.bits.get(c) : new Uint32Array(cor.words);
+  const regionBits = t => A.map((w, k) => (t[0] ? w : ~w) & (t[1] ? B[k] : ~B[k]) & (t[2] ? Cb[k] : ~Cb[k]));
+  const regs = REG.map(r => { const W = regionBits(r.t); return { ...r, W, n: bitsCount(W) }; });
+  const R = Object.fromEntries(regs.map(r => [r.k, r.n]));
+  const ovLabel = $("measure").value === "jaccard" ? "Jaccard" : "Overlap";
+  const mineA = S.papers.filter(p => p.concepts.includes(g.a)).length, mineB = S.papers.filter(p => p.concepts.includes(g.b)).length;
+  const exp = g.expected;
+  el.innerHTML = `
+    <div><h3>${esc(name(g.a))} <span class="x">⟷</span> ${esc(name(g.b))}</h3></div>
+    <p class="why">Both are well studied (${fmt(g.na)} and ${fmt(g.nb)} papers) and close in meaning (similarity ${g.sim.toFixed(2)}, from ${g.simSrc}), but only <b class="num">${fmt(g.both)}</b> paper${g.both === 1 ? "" : "s"} mention both. If the two topics were independent you would expect about <span class="num">${exp < 10 ? exp.toFixed(1) : fmt(Math.round(exp))}</span>.${S.mode === "acl" ? ` Your papers mention ${esc(name(g.a))} ${mineA}× and ${esc(name(g.b))} ${mineB}×.` : ""}</p>
+    <dl class="facts">
+      <div><dt>Papers, A</dt><dd>${fmt(g.na)}</dd></div><div><dt>Papers, B</dt><dd>${fmt(g.nb)}</dd></div>
+      <div><dt>Together</dt><dd style="color:var(--gap)">${fmt(g.both)}</dd></div><div><dt>${ovLabel}</dt><dd>${(g.ov * 100).toFixed(1)}%</dd></div>
+      <div><dt>Similarity</dt><dd>${g.sim.toFixed(2)}</dd></div>${g.era != null ? `<div><dt>Same-era score</dt><dd>${g.era.toFixed(2)}</dd></div>` : ""}
+    </dl>
+    ${cor.years ? `<div><h4>Papers per year</h4>${yearChart(g)}</div>` : ""}
+    <div>
+      <h4>Venn regions</h4>
+      <p style="margin:0 0 4px;font-size:13px"><b style="color:var(--chart)">A</b> ${esc(name(g.a))} &nbsp; <b style="color:var(--chart)">B</b> ${esc(name(g.b))}${c >= 0 ? ` &nbsp; <b style="color:var(--c3)">C</b> ${esc(name(c))} <span class="hint">(bridge)</span>` : ""}</p>
+      <p class="hint" style="margin:0 0 8px">${c >= 0 ? "The bridge C is the concept most often studied with both A and B. Papers in its overlaps are the closest existing work." : "No concept is studied with both."}</p>
+      <div class="venn-wrap">${venn(g, c, R)}<ul class="regions" id="regions">${regs.filter(r => c >= 0 || !r.t[2]).map(r => `<li><button type="button" data-k="${r.k}" aria-pressed="${S.region === r.k}"><span><span class="sw" style="background:${r.col}"></span>${esc(r.lab(g))}</span><span class="num">${fmt(r.n)}</span></button></li>`).join("")}</ul></div>
+    </div>
+    <div><h4 id="plist-h"></h4><ul class="papers" id="plist"></ul></div>`;
+  const showRegion = k => {
+    S.region = k; const r = regs.find(x => x.k === k);
+    el.querySelectorAll("#regions button").forEach(b => b.setAttribute("aria-pressed", b.dataset.k === k));
+    const ids = listBits(r.W, 200);
+    $("plist-h").textContent = `${r.lab(g)}: ${fmt(r.n)} paper${r.n === 1 ? "" : "s"}${r.n > 200 ? " (first 200)" : ""}`;
+    $("plist").innerHTML = ids.length ? ids.map(i => paperLI(cor.paper(i))).join("") : `<li class="hint">None.</li>`;
+  };
+  el.querySelectorAll("#regions button").forEach(b => b.onclick = () => showRegion(b.dataset.k));
+  showRegion(S.region || (R.ab + R.abc > 0 ? (R.abc > 0 ? "abc" : "ab") : (c >= 0 && R.ac ? "ac" : "a")));
+}
+function paperLI(p) {
+  const y = Number.isFinite(p.year) ? `<span class="yr">${p.year}</span>` : "";
+  const t = esc(p.title || p.id);
+  return `<li>${y}${p.url ? `<a href="${esc(p.url)}" target="_blank" rel="noopener">${t}</a>` : t}</li>`;
+}
+function venn(g, c, R) {
+  const three = c >= 0;
+  const cx = three ? [92, 158, 125] : [100, 160], cy = three ? [88, 88, 146] : [110, 110], r = 62;
+  const lab = (t, x, y, col) => `<text x="${x}" y="${y}" text-anchor="middle" font-size="13" font-family="var(--f-mono)" font-weight="600" style="fill:${col || "var(--ink)"}">${fmt(t)}</text>`;
+  const letter = (t, x, y, col) => `<text x="${x}" y="${y}" text-anchor="middle" font-size="13" font-weight="700" font-family="var(--f-display)" style="fill:${col}">${t}</text>`;
+  let s = `<svg viewBox="0 0 250 ${three ? 222 : 190}" role="img" aria-label="Venn diagram of ${esc(name(g.a))} and ${esc(name(g.b))}" style="max-width:300px;width:100%">`;
+  const cols = ["var(--chart)", "var(--chart)", "var(--c3)"];
+  for (let k = 0; k < (three ? 3 : 2); k++) s += `<circle cx="${cx[k]}" cy="${cy[k]}" r="${r}" style="fill:${cols[k]};fill-opacity:.10;stroke:${cols[k]}" stroke-width="1.5" ${k === 2 ? 'stroke-dasharray="4 3"' : ""}/>`;
+  if (three) {
+    s += lab(R.a, 62, 78) + lab(R.b, 188, 78) + lab(R.ab, 125, 66, "var(--gap)") + lab(R.abc, 125, 112, "var(--gap)") + lab(R.ac, 92, 140) + lab(R.bc, 158, 140) + lab(R.c, 125, 182);
+    s += letter("A", 40, 36, "var(--chart)") + letter("B", 210, 36, "var(--chart)") + letter("C", 196, 196, "var(--c3)");
+  } else {
+    s += lab(R.a, 72, 114) + lab(R.ab + R.abc, 130, 114, "var(--gap)") + lab(R.b, 188, 114);
+    s += letter("A", 48, 58, "var(--chart)") + letter("B", 212, 58, "var(--chart)");
+  }
+  return s + "</svg>";
+}
+function yearChart(g) {
+  const cor = S.corpus, ys = cor.years.filter(y => y != null), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  if (y1 === y0) return `<p class="hint">All papers are from ${y0}.</p>`;
+  const A = cor.bits.get(g.a), B = cor.bits.get(g.b), AB = A.map((w, k) => w & B[k]);
+  const series = [A, B, AB].map(W => { const v = new Array(y1 - y0 + 1).fill(0); for (const i of listBits(W, 1e9)) { const y = cor.years[i]; if (y != null) v[y - y0]++; } return v; });
+  const W = 520, H = 150, L = 34, Rr = 20, T = 10, Bt = 24, max = Math.max(1, ...series.flat());
+  const x = i => L + i * (W - L - Rr) / (y1 - y0), y = v => T + (H - T - Bt) * (1 - v / max);
+  const nice = max <= 4 ? 1 : Math.pow(10, Math.floor(Math.log10(max))) * (max / Math.pow(10, Math.floor(Math.log10(max))) > 5 ? 2 : 1);
+  let s = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto" role="img" aria-label="Papers per year">`;
+  for (let v = 0; v <= max; v += nice) s += `<line x1="${L}" x2="${W - Rr}" y1="${y(v)}" y2="${y(v)}" style="stroke:var(--line)"/><text x="${L - 6}" y="${y(v) + 4}" font-size="10" text-anchor="end" style="fill:var(--muted)">${v}</text>`;
+  const step = Math.ceil((y1 - y0 + 1) / 9);
+  for (let yr = y0; yr <= y1; yr += step) s += `<text x="${x(yr - y0)}" y="${H - 6}" font-size="10" text-anchor="middle" style="fill:var(--muted)">${yr}</text>`;
+  const sty = ["stroke:var(--chart)", "stroke:var(--chart);stroke-dasharray:5 3", "stroke:var(--gap)"];
+  series.forEach((v, k) => { s += `<polyline fill="none" stroke-width="${k === 2 ? 2.5 : 1.75}" style="${sty[k]}" points="${v.map((c, i) => x(i) + "," + y(c)).join(" ")}"/>`; const e = v.length - 1; s += `<circle cx="${x(e)}" cy="${y(v[e])}" r="3" style="fill:${k === 2 ? "var(--gap)" : "var(--chart)"}"/>`; });
+  s += `</svg><div class="legend"><span><i style="border-color:var(--chart)"></i>${esc(name(g.a))}</span><span><i style="border-color:var(--chart);border-top-style:dashed"></i>${esc(name(g.b))}</span><span><i style="border-color:var(--gap)"></i>both</span></div>`;
+  return s;
+}
+
+function renderConcepts() {
+  const el = $("ctable");
+  if (!S.res) { el.innerHTML = ""; $("c-concepts").textContent = 0; return; }
+  const inMine = new Map(); for (const p of S.papers) for (const c of p.concepts) inMine.set(c, (inMine.get(c) || 0) + 1);
+  const gapN = new Map(); for (const g of S.res.gaps) { gapN.set(g.a, (gapN.get(g.a) || 0) + 1); gapN.set(g.b, (gapN.get(g.b) || 0) + 1); }
+  const rows = [...inMine.keys()].map(c => ({ c, mine: inMine.get(c), corp: S.res.cnt.get(c) || 0, freq: S.res.idx.has(c), gaps: gapN.get(c) || 0 }))
+    .sort((x, y) => y.gaps - x.gaps || y.mine - x.mine || y.corp - x.corp);
+  $("c-concepts").textContent = rows.length;
+  if (!rows.length) { el.innerHTML = `<div class="empty"><strong>No known concepts in your papers.</strong>Add terms under More options › Extra concepts, or use synonyms.</div>`; return; }
+  el.innerHTML = `<table><thead><tr><th>Concept</th><th class="r">Your papers</th>${S.mode === "acl" ? '<th class="r">ACL papers</th>' : ""}<th>Status</th><th class="r">Gaps</th></tr></thead><tbody>${rows.map(r => `<tr class="clickable" data-c="${r.c}"><td>${esc(name(r.c))}${S.C.list[r.c].vi < 0 ? ' <span class="tag">extra</span>' : ""}</td><td class="r num">${r.mine}</td>${S.mode === "acl" ? `<td class="r num">${fmt(r.corp)}</td>` : ""}<td>${r.freq ? '<span class="tag freq">well studied</span>' : S.mode === "acl" && S.C.list[r.c].vi < 0 ? '<span class="tag">not in ACL index</span>' : '<span class="tag">too few papers</span>'}</td><td class="r num">${r.gaps || "–"}</td></tr>`).join("")}</tbody></table>`;
+  el.querySelectorAll("tr[data-c]").forEach(tr => tr.onclick = () => { S.filter = +tr.dataset.c; S.sel = 0; S.region = null; selectTab("gaps"); renderGaps(); });
+}
+
+let sim = null;
+function renderMap() {
+  const box = $("mapbox"); if (sim) { sim.stop(); sim = null; }
+  if (!S.res || !S.res.gaps.length) { box.innerHTML = `<div class="empty"><strong>Nothing to map yet.</strong>Find some gaps first.</div>`; return; }
+  if (!window.d3) { box.innerHTML = `<div class="empty"><strong>The map needs d3, which did not load.</strong>Check your connection and reload.</div>`; return; }
+  const R = S.res, gaps = R.gaps.slice(0, 60);
+  const nodesSet = new Set(); gaps.forEach(g => { nodesSet.add(g.a); nodesSet.add(g.b); });
+  const studied = R.related.filter(r => !gaps.includes(r) && nodesSet.has(r.a) && nodesSet.has(r.b) && r.both > 0);
+  const nodes = [...nodesSet].map(c => ({ id: c, n: R.cnt.get(c), mine: S.focus.has(c) }));
+  const links = [...studied.map(r => ({ source: r.a, target: r.b, gap: false, w: r.ov })), ...gaps.map(g => ({ source: g.a, target: g.b, gap: true }))];
+  const W = box.clientWidth || 800, H = box.clientHeight || 620, maxN = Math.max(...nodes.map(n => n.n));
+  const rad = n => 4 + 14 * Math.sqrt(n.n / maxN);
+  box.innerHTML = "";
+  const svg = d3.select(box).append("svg").attr("viewBox", [0, 0, W, H]).attr("role", "img").attr("aria-label", "Concept map");
+  const g = svg.append("g");
+  svg.call(d3.zoom().scaleExtent([0.4, 4]).on("zoom", e => g.attr("transform", e.transform)));
+  const link = g.append("g").selectAll("line").data(links).join("line")
+    .attr("stroke-width", d => d.gap ? 1.6 : 1 + 4 * Math.min(1, d.w)).attr("stroke-dasharray", d => d.gap ? "5 4" : null)
+    .style("stroke", d => d.gap ? "var(--gap)" : "var(--chart)").style("stroke-opacity", d => d.gap ? 0.9 : 0.35);
+  const node = g.append("g").selectAll("g").data(nodes).join("g").style("cursor", "pointer")
+    .on("click", (e, d) => { S.filter = d.id; S.sel = 0; S.region = null; selectTab("gaps"); renderGaps(); });
+  node.append("circle").attr("r", rad).style("fill", d => d.mine ? "var(--chart)" : "var(--panel)").style("stroke", "var(--chart)").attr("stroke-width", 1.5);
+  node.append("text").text(d => name(d.id)).attr("x", d => rad(d) + 4).attr("y", 4).attr("font-size", 11).style("fill", "var(--ink)").style("paint-order", "stroke").style("stroke", "var(--panel)").style("stroke-width", 3);
+  node.append("title").text(d => `${name(d.id)}: ${fmt(d.n)} papers`);
+  node.call(d3.drag().on("start", (e, d) => { if (!e.active) sim.alphaTarget(0.2).restart(); d.fx = d.x; d.fy = d.y; }).on("drag", (e, d) => { d.fx = e.x; d.fy = e.y; }).on("end", (e, d) => { if (!e.active) sim.alphaTarget(0); d.fx = null; d.fy = null; }));
+  sim = d3.forceSimulation(nodes).force("link", d3.forceLink(links).id(d => d.id).distance(d => d.gap ? 140 : 70).strength(d => d.gap ? 0.15 : 0.5))
+    .force("charge", d3.forceManyBody().strength(-260)).force("center", d3.forceCenter(W / 2, H / 2)).force("collide", d3.forceCollide().radius(d => rad(d) + 18))
+    .force("x", d3.forceX(W / 2).strength(0.04)).force("y", d3.forceY(H / 2).strength(0.06))
+    .on("tick", () => { link.attr("x1", d => d.source.x).attr("y1", d => d.source.y).attr("x2", d => d.target.x).attr("y2", d => d.target.y); node.attr("transform", d => `translate(${d.x},${d.y})`); });
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) { sim.stop(); for (let i = 0; i < 300; i++) sim.tick(); sim.on("tick")(); }
+}
+
+function renderBacktest() {
+  const el = $("bt");
+  if (!S.res) { el.innerHTML = `<p class="hint">Find gaps first.</p>`; return; }
+  const cor = S.corpus;
+  if (!cor.years) { el.innerHTML = `<div class="empty"><strong>Backtest needs years.</strong>Add a <code>Year:</code> line or a year column to your papers, or measure in the ACL Anthology.</div>`; return; }
+  const ys = [...new Set(cor.years.filter(y => y != null))].sort((a, b) => a - b);
+  if (ys.length < 3) { el.innerHTML = `<div class="empty"><strong>Backtest needs papers from at least 3 different years.</strong></div>`; return; }
+  const def = ys[Math.floor(ys.length / 2)];
+  el.innerHTML = `
+    <p class="why" style="max-width:70ch">Would GapMap have predicted what got studied later? Find gaps using only papers up to a cutoff year, then count how often each pair was studied together afterwards. A gap <b>emerged</b> when the later count reaches the threshold.</p>
+    <div class="row">
+      <label>Cutoff year <select id="bt-y">${ys.slice(0, -1).map(y => `<option ${y === def ? "selected" : ""}>${y}</option>`).join("")}</select></label>
+      <label>Emerged at ≥ papers together after <input type="number" id="bt-k" min="1" value="${S.mode === "acl" ? 5 : 1}"></label>
+      <label class="check" style="flex-direction:row;align-items:center;font-weight:400"><input type="checkbox" id="bt-all" ${S.mode === "acl" ? "" : "checked"}>All concepts, not only yours</label>
+      <button class="btn" id="bt-run" type="button">Run backtest</button>
+    </div>
+    <div id="bt-out"><p class="hint">Uses the current settings (well studied, similarity, overlap). The "well studied" bar is scaled to the papers before the cutoff.</p></div>`;
+  $("bt-run").onclick = () => {
+    const cut = +$("bt-y").value, k = Math.max(1, +$("bt-k").value), before = yearMask(cor, y => y <= cut), after = yearMask(cor, y => y > cut);
+    const share = bitsCount(before) / cor.n, prm = params(); prm.minPapers = Math.max(2, Math.round(prm.minPapers * share)); prm.era = false;
+    const res = findGaps(cor, S.C, $("bt-all").checked ? null : S.focus, prm, before);
+    const rows = res.gaps.map(g => ({ ...g, after: andCount(cor.bits.get(g.a), cor.bits.get(g.b), after) })).sort((x, y) => y.after - x.after);
+    const em = rows.filter(r => r.after >= k);
+    const ctrl = res.related.filter(r => !res.gaps.includes(r));
+    $("bt-out").innerHTML = `
+      <div style="display:flex;flex-wrap:wrap;gap:28px;align-items:end">
+        <div class="big num">${em.length}<small> of ${rows.length} gaps found by ${cut} emerged after it</small></div>
+        <div class="hint">Gap rule run on ${fmt(bitsCount(before))} papers up to ${cut} (well studied ≥ ${prm.minPapers}); counted together in ${fmt(bitsCount(after))} papers after ${cut}. ${ctrl.length} related pairs were already studied together by ${cut}.</div>
+      </div>
+      ${rows.length ? `<div class="tablewrap" style="max-height:440px"><table><thead><tr><th>Gap by ${cut}</th><th class="r">Together by ${cut}</th><th class="r">Together after</th><th>Outcome</th></tr></thead><tbody>${rows.map(r => `<tr><td>${esc(name(r.a))} <span style="color:var(--gap)">⟷</span> ${esc(name(r.b))}</td><td class="r num">${r.both}</td><td class="r num">${r.after}</td><td>${r.after >= k ? '<span class="ok">emerged</span>' : '<span class="no">still a gap</span>'}</td></tr>`).join("")}</tbody></table></div>` : `<p class="hint">No gaps by ${cut} with these settings.</p>`}`;
+  };
+  $("bt-run").click();
+}
+
+function selectTab(t) {
+  S.tab = t;
+  for (const [id, v] of [["gaps", "v-gaps"], ["map", "v-map"], ["concepts", "v-concepts"], ["bt", "v-bt"]]) { $("t-" + id).setAttribute("aria-selected", id === t); $(v).hidden = id !== t; }
+  if (t === "map") renderMap(); if (t === "bt") renderBacktest();
+  // Bring the newly shown tab into view: on short screens it starts below the fold.
+  const bar = $("t-gaps").parentElement, top = bar.getBoundingClientRect().top;
+  if (top < 0 || top > window.innerHeight * 0.3) {
+    const smooth = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    window.scrollTo({ top: window.scrollY + top - 8, behavior: smooth ? "smooth" : "auto" });
+  }
+}
+
+/* ---------- Wiring ---------- */
+$("paste").value = store.get("paste") ?? EXAMPLE;
+$("extra").value = store.get("extra") ?? ""; $("alias").value = store.get("alias") ?? "LLMs = large language models\nRAG = retrieval-augmented generation";
+const setSrc = s => { S.src = s; $("src-paste").setAttribute("aria-pressed", s === "paste"); $("src-file").setAttribute("aria-pressed", s === "file"); $("pane-paste").hidden = s !== "paste"; $("pane-file").hidden = s !== "file"; };
+$("src-paste").onclick = () => setSrc("paste"); $("src-file").onclick = () => setSrc("file");
+const takeFile = f => { if (!f) return; const rd = new FileReader(); rd.onload = () => { S.fileText = rd.result; S.fileName = f.name; const st = $("parse-status"); try { const n = parseFile(f.name, rd.result).length; st.className = "status ok"; st.textContent = `${f.name}: ${fmt(n)} papers. Press Find gaps.`; } catch (e) { st.className = "status err"; st.textContent = `${f.name}: ${e.message}`; } }; rd.readAsText(f); };
+$("file").onchange = e => takeFile(e.target.files[0]);
+const drop = $("drop");
+drop.ondragover = e => { e.preventDefault(); drop.classList.add("over"); }; drop.ondragleave = () => drop.classList.remove("over");
+drop.ondrop = e => { e.preventDefault(); drop.classList.remove("over"); takeFile(e.dataTransfer.files[0]); };
+$("mode-acl").onclick = () => setMode("acl", true); $("mode-mine").onclick = () => { S.papers = readPapersSafe(); setMode("mine", true); };
+const readPapersSafe = () => { try { return readPapers(); } catch { return []; } };
+["minp", "sim", "ov", "measure"].forEach(id => $(id).addEventListener("input", syncOutputs));
+$("run").onclick = run;
+$("q").oninput = () => { S.sel = 0; renderGaps(); };
+["gaps", "map", "concepts", "bt"].forEach(t => $("t-" + t).onclick = () => selectTab(t));
+$("copy").onclick = async () => {
+  const rows = [["concept_a", "concept_b", "papers_a", "papers_b", "together", "overlap", "similarity", "similarity_source"], ...visibleGaps().map(g => [name(g.a), name(g.b), g.na, g.nb, g.both, g.ov.toFixed(4), g.sim.toFixed(3), g.simSrc])];
+  const csv = rows.map(r => r.map(v => /[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : v).join(",")).join("\n");
+  const b = $("copy");
+  try { await navigator.clipboard.writeText(csv); b.textContent = "Copied"; }
+  catch { const ta = document.createElement("textarea"); ta.value = csv; document.body.appendChild(ta); ta.select(); try { document.execCommand("copy"); b.textContent = "Copied"; } catch { b.textContent = "Copy failed"; } ta.remove(); }
+  setTimeout(() => b.textContent = "Copy as CSV", 1500);
+};
+let rt; window.addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => { if (S.tab === "map") renderMap(); }, 200); });
+
+setMode("acl", true);
+renderSummary();
+if (!VOCAB.names.length) { $("parse-status").className = "status err"; $("parse-status").textContent = "The concept vocabulary (data/vocab.js) did not load."; }
+else run();
+</script>
+<script src="data/replay.js"></script>
+<script src="harness.js"></script>
